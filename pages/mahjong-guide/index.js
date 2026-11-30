@@ -40,6 +40,9 @@ Page({
     var players = this.data.players.map(function (player) { return Object.assign({}, player); });
     var selected = players.filter(function (player) { return player.id === event.currentTarget.dataset.id; })[0];
     if (!selected) return;
+    if (!selected.present && players.filter(function (player) { return player.present; }).length >= 6) {
+      return wx.showToast({ title: '一场最多 6 位在场玩家', icon: 'none' });
+    }
     selected.present = !selected.present;
     if (!selected.present) selected.playing = false;
     this.setData({ players: players, payerId: !selected.present && this.data.payerId === selected.id ? '' : this.data.payerId });
@@ -48,8 +51,8 @@ Page({
     var players = this.data.players.map(function (player) { return Object.assign({}, player); });
     var selected = players.filter(function (player) { return player.id === event.currentTarget.dataset.id; })[0];
     if (!selected || !selected.present) return;
-    if (!selected.playing && players.filter(function (player) { return player.playing; }).length >= 4) {
-      return wx.showToast({ title: '最多 4 人上场，请先取消一位', icon: 'none' });
+    if (!selected.playing && players.filter(function (player) { return player.playing; }).length >= 6) {
+      return wx.showToast({ title: '每小轮最多 6 人，请先取消一位', icon: 'none' });
     }
     selected.playing = !selected.playing;
     this.setData({ players: players });
@@ -81,12 +84,13 @@ Page({
     if (this.data.step === 1) {
       var present = this.data.players.filter(function (p) { return p.present; });
       if (present.length < 3) return wx.showToast({ title: '至少选择 3 位在场玩家', icon: 'none' });
+      if (present.length > 6) return wx.showToast({ title: '一场最多 6 位在场玩家', icon: 'none' });
       if (present.some(function (p) { return defaultName(p.name); })) return this.setData({ dialog: { kind: 'defaultNames' } });
       return this.goToPlaying();
     }
     if (this.data.step === 2) {
       var count = this.data.players.filter(function (p) { return p.present && p.playing; }).length;
-      if (count !== 3 && count !== 4) return wx.showToast({ title: '请选择 3 人或 4 人上场', icon: 'none' });
+      if (count < 3 || count > 6) return wx.showToast({ title: '每小轮请选择 3 至 6 人', icon: 'none' });
       return this.setData({ step: 3, startAt: this.data.settingsInitialized ? this.data.startAt : Date.now(), settingsInitialized: true });
     }
     this.finish();
@@ -116,6 +120,10 @@ Page({
   finish: function (ignoreFee) {
     if (this.data.saving) return;
     if (this.data.savedSessionId) return this.openCreated(this.data.savedSessionId);
+    var presentCount = this.data.players.filter(function (player) { return player.present; }).length;
+    var playingCount = this.data.players.filter(function (player) { return player.present && player.playing; }).length;
+    if (presentCount < 3 || presentCount > 6) return wx.showToast({ title: '一场需要 3 至 6 位在场玩家', icon: 'none' });
+    if (playingCount < 3 || playingCount > 6) return wx.showToast({ title: '每小轮请选择 3 至 6 人', icon: 'none' });
     var initial = String(this.data.initial || '').trim(), price = String(this.data.price || '').trim();
     if (!/^\d+$/.test(initial) || !Number.isSafeInteger(Number(initial))) return wx.showToast({ title: '初始点数须为非负整数', icon: 'none' });
     if (!validMoney(price)) return wx.showToast({ title: '每点金额须为非负数，最多两位小数', icon: 'none' });

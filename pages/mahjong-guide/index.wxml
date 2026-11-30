@@ -11,7 +11,7 @@
   <block wx:if="{{initialized}}">
     <block wx:if="{{step === 1}}">
       <view class="heading">今天谁在场？</view>
-      <view class="caption">点选今天来的人，即使这一轮休息也可以选上。</view>
+      <view class="caption">选择今天在场的 3–6 人；每小轮也可选择 3–6 人，暂时休息的人之后可以轮换上桌。</view>
       <view class="player-grid">
         <view wx:for="{{players}}" wx:key="id" class="player-card {{item.present ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="togglePresent" hover-class="pressed">
           <view class="check">{{item.present ? '✓' : ''}}</view>
@@ -25,7 +25,7 @@
 
     <block wx:if="{{step === 2}}">
       <view class="heading">本轮谁上场？</view>
-      <view class="caption">从在场的人中选择 3 人或 4 人。没上场的人仍然在场。</view>
+      <view class="caption">从在场的人中选择本小轮上桌的 3–6 人；没上场的人仍在本场，之后可以轮换上桌。</view>
       <view class="player-grid">
         <block wx:for="{{players}}" wx:key="id">
           <view wx:if="{{item.present}}" class="player-card {{item.playing ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="togglePlaying" hover-class="pressed">
@@ -34,7 +34,7 @@
           </view>
         </block>
       </view>
-      <view class="hint">最多选 4 人，换人时请先取消一位。</view>
+      <view class="hint">每小轮最多选 6 人；轮换时可以取消或重新选择。</view>
     </block>
 
     <block wx:if="{{step === 3}}">

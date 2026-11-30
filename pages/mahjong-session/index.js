@@ -25,6 +25,15 @@ function moneyCents(value) {
   var result = Number(parts[0]) * 100 + Number(((parts[1] || '') + '00').slice(0, 2));
   return Number.isSafeInteger(result) ? result : null;
 }
+function activePlayerCount(session) {
+  return session.players.filter(function (player) { return player.active !== false; }).length;
+}
+function signedDraft(value) { return /^[+-]?\d*$/.test(value); }
+function parseSignedInteger(value) {
+  if (!/^[+-]?\d+$/.test(value)) return null;
+  var number = Number(value);
+  return Number.isSafeInteger(number) ? number : null;
+}
 function signed(cents) { return (cents > 0 ? '+' : cents < 0 ? '−' : '') + '¥' + amount(Math.abs(cents)); }
 function defaultGroupName(index) {
   return '组合 ' + (index < 26 ? String.fromCharCode(65 + index) : String(index + 1));
@@ -124,17 +133,17 @@ Page({
     });
     var roundViews = session.rounds.map(function (round, index) {
       var check = engine.validateRound(round);
-      if (session.rulesVersion === 2 && (round.participants.length < 3 || round.participants.length > 4)) check = { valid: false, message: '请选择 3 人或 4 人上场' };
+      if (session.rulesVersion === 2 && (round.participants.length < 3 || round.participants.length > 6)) check = { valid: false, message: '请选择 3 至 6 人上场' };
       return { id: round.id, number: index + 1, initial: round.initial, valid: check.valid, message: check.valid ? '✓ 点数已核对平衡' : check.message,
         rows: session.players.filter(function (player) { return player.active !== false || round.participants.indexOf(player.id) >= 0; }).map(function (player) {
           var selected = round.participants.indexOf(player.id) >= 0;
-          var value = Object.prototype.hasOwnProperty.call(round.scores, player.id) ? round.scores[player.id] : '';
+          var value = Object.prototype.hasOwnProperty.call(round.scores, player.id) ? String(round.scores[player.id]) : '';
           var initial = Number(round.initial);
           var score = Number(value);
           var delta = value !== '' && /^-?\d+$/.test(String(value)) && Number.isSafeInteger(score) && Number.isSafeInteger(initial) ? score - initial : null;
-          var negative = String(value).charAt(0) === '-';
-          return { id: player.id, name: player.name, selected: selected, value: negative ? String(value).slice(1) : value,
-            negative: negative, delta: delta === null ? '' : (delta > 0 ? '+' : '') + delta };
+          var deltaValue = round.deltas && Object.prototype.hasOwnProperty.call(round.deltas, player.id) ? String(round.deltas[player.id]) :
+            (delta === null ? '' : String(delta));
+          return { id: player.id, name: player.name, selected: selected, value: value, deltaValue: deltaValue };
         }) };
     });
     var feeViews = session.fees.map(function (fee, index) {
@@ -222,6 +231,7 @@ Page({
     if (!Number.isFinite(timestamp)) return this.setData({ 'dialog.error': '请选择有效时间' });
     var s = copy(this.data.session), player = s.players.filter(function (item) { return item.id === dialog.targetId; })[0];
     if (!player) return this.closeDialog();
+    if (dialog.arriving && activePlayerCount(s) >= 6) return this.setData({ 'dialog.error': '一场最多 6 位在场玩家' });
     var periods = Array.isArray(player.attendance) ? player.attendance : [];
     if (dialog.edge) {
       if (!periods[dialog.periodIndex]) return this.closeDialog();
@@ -298,9 +308,9 @@ Page({
     var last = s.rounds[s.rounds.length - 1];
     var players = s.players.filter(function (player) { return player.active !== false; }).map(function (player) { return player.id; });
     if (s.rulesVersion === 2) {
-      if (last && (last.participants.length < 3 || last.participants.length > 4)) return wx.showToast({ title: '请先为本轮选择3或4人', icon: 'none' });
+      if (last && (last.participants.length < 3 || last.participants.length > 6)) return wx.showToast({ title: '请先为本轮选择3至6人', icon: 'none' });
       if (players.length < 3) return wx.showToast({ title: '至少需要3位在场玩家', icon: 'none' });
-      players = players.slice(0, 4);
+      if (players.length > 6) return wx.showToast({ title: '一场最多6位在场玩家', icon: 'none' });
     } else if (!players.length) return wx.showToast({ title: '请先选择参加的玩家', icon: 'none' });
     var round = engine.createRound(players, last ? last.initial : '50');
     s.rounds.push(round); this.setData({ expandedRoundId: round.id }); this.refresh(s);
@@ -310,7 +320,7 @@ Page({
   },
   updateRound: function (event) {
     var s = copy(this.data.session), index = Number(event.currentTarget.dataset.index), key = event.currentTarget.dataset.key;
-    if (s.rounds[index] && key === 'initial') { s.rounds[index].initial = event.detail.value; this.refresh(s); }
+    if (s.rounds[index] && key === 'initial') { s.rounds[index].initial = event.detail.value; delete s.rounds[index].deltas; this.refresh(s); }
   },
   toggleRoundPlayer: function (event) {
     var s = copy(this.data.session), index = Number(event.currentTarget.dataset.index), id = event.currentTarget.dataset.id;
@@ -318,7 +328,7 @@ Page({
     var position = round.participants.indexOf(id);
     if (position < 0) {
       var candidate = s.players.filter(function (item) { return item.id === id; })[0];
-      if (s.rulesVersion === 2 && round.participants.length >= 4) return wx.showToast({ title: '本轮最多4人，请先取消一位', icon: 'none' });
+      if (s.rulesVersion === 2 && round.participants.length >= 6) return wx.showToast({ title: '本轮最多6人，请先取消一位', icon: 'none' });
       if (s.rulesVersion === 2 && (!candidate || candidate.active === false)) return wx.showToast({ title: '请先将该玩家标记到场', icon: 'none' });
       round.participants.push(id);
       var player = s.players.filter(function (item) { return item.id === id; })[0];
@@ -329,25 +339,29 @@ Page({
   updateScore: function (event) {
     var s = copy(this.data.session), index = Number(event.currentTarget.dataset.index), id = event.currentTarget.dataset.id;
     if (s.rounds[index]) {
-      var current = String(s.rounds[index].scores[id] || '');
-      var input = String(event.detail.value || '');
-      if (!/^-?\d*$/.test(input)) {
+      var round = s.rounds[index];
+      var channel = event.currentTarget.dataset.channel || 'remaining';
+      var input = String(event.detail.value == null ? '' : event.detail.value);
+      if (!signedDraft(input)) {
         wx.showToast({ title: '请输入整数点数', icon: 'none' });
         this.refresh(s, false);
         return;
       }
-      var digits = input.charAt(0) === '-' ? input.slice(1) : input;
-      var negative = input.charAt(0) === '-' || current.charAt(0) === '-';
-      s.rounds[index].scores[id] = (negative ? '-' : '') + digits;
+      if (!round.deltas || typeof round.deltas !== 'object') round.deltas = {};
+      var initial = /^\d+$/.test(String(round.initial)) && Number.isSafeInteger(Number(round.initial)) ? Number(round.initial) : null;
+      if (channel === 'delta') {
+        var delta = parseSignedInteger(input);
+        round.deltas[id] = delta === null ? input : String(delta);
+        var remaining = delta === null || initial === null ? null : initial + delta;
+        round.scores[id] = Number.isSafeInteger(remaining) ? String(remaining) : '';
+      } else {
+        var remainingValue = parseSignedInteger(input);
+        round.scores[id] = remainingValue === null ? input : String(remainingValue);
+        var net = remainingValue === null || initial === null ? null : remainingValue - initial;
+        round.deltas[id] = Number.isSafeInteger(net) ? String(net) : '';
+      }
       this.refresh(s);
     }
-  },
-  toggleScoreSign: function (event) {
-    var s = copy(this.data.session), index = Number(event.currentTarget.dataset.index), id = event.currentTarget.dataset.id;
-    if (!s.rounds[index]) return;
-    var value = String(s.rounds[index].scores[id] || '');
-    s.rounds[index].scores[id] = value.charAt(0) === '-' ? value.slice(1) : '-' + value;
-    this.refresh(s);
   },
   addFee: function () {
     if (this.data.session.rulesVersion === 2) return this.openTimeFeeDialog();
@@ -517,6 +531,7 @@ Page({
     } else if (dialog.kind === 'addPlayer') {
       var candidate = (dialog.options || []).filter(function (item) { return item.id === id; })[0];
       if (!candidate || nameInUse(s, candidate.name)) return;
+      if (s.rulesVersion === 2 && activePlayerCount(s) >= 6) return wx.showToast({ title: '一场最多 6 位在场玩家', icon: 'none' });
       var addedPlayer = { id: candidate.id, name: candidate.name, groupId: candidate.groupId || '', active: s.rulesVersion === 2 };
       if (s.rulesVersion === 2) addedPlayer.attendance = [{ start: Math.floor(Date.now() / 60000) * 60000, end: null }];
       s.players.push(addedPlayer);
@@ -563,6 +578,7 @@ Page({
         var player = s.players.filter(function (item) { return item.id === playerId; })[0];
         if (dialog.kind === 'player' && !player) return this.closeDialog();
         if (player && player.name === name) return this.closeDialog();
+        if (!player && s.rulesVersion === 2 && activePlayerCount(s) >= 6) return this.setData({ 'dialog.error': '一场最多 6 位在场玩家' });
         if (!roster.upsert(playerId, name)) return this.setData({ 'dialog.error': '昵称库中可能已有此名称，或本机保存失败' });
         if (player && player.groupId) {
           var currentGroup = s.groups.filter(function (item) { return item.id === player.groupId; })[0];

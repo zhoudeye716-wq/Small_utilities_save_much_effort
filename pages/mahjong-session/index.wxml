@@ -31,10 +31,13 @@
       <view class="panel-heading" data-id="{{round.id}}" bindtap="openRound"><view>第 {{round.number}} 轮 <text class="status {{round.valid ? 'ok' : 'pending'}}">{{round.valid ? '已核对' : '待核对'}}</text></view><text class="chevron">{{expandedRoundId === round.id ? '展开' : '查看 ›'}}</text></view>
       <block wx:if="{{expandedRoundId === round.id}}">
         <view class="field-row"><text>每人初始点数</text><input class="input compact" type="number" value="{{round.initial}}" data-index="{{roundIndex}}" data-key="initial" bindinput="updateRound" placeholder="50" /></view>
-        <view class="help-text">填写结束点数；点「正 / 负」切换负数。</view>
-        <view wx:for="{{round.rows}}" wx:for-item="row" wx:key="id" class="entry-row">
+        <view class="help-text">填写“剩余点数”或“本轮输赢”，另一项会自动换算；输赢填正负整数，正数为赢、负数为输。</view>
+        <view wx:for="{{round.rows}}" wx:for-item="row" wx:key="id" class="entry-row round-entry-row">
           <view class="participant" data-index="{{roundIndex}}" data-id="{{row.id}}" bindtap="toggleRoundPlayer"><text class="check {{row.selected ? 'checked' : ''}}">{{row.selected ? '✓' : '＋'}}</text><text>{{row.name}}</text></view>
-          <block wx:if="{{row.selected}}"><text class="delta">{{row.delta}}</text><view class="sign-button {{row.negative ? 'is-negative' : ''}}" data-index="{{roundIndex}}" data-id="{{row.id}}" bindtap="toggleScoreSign" role="button" aria-label="切换正负">{{row.negative ? '负 −' : '正 ＋'}}</view><input class="input score-input" type="number" value="{{row.value}}" data-index="{{roundIndex}}" data-id="{{row.id}}" bindinput="updateScore" placeholder="点数" /></block><text wx:else class="help-text">未参与</text>
+          <view wx:if="{{row.selected}}" class="score-channels">
+            <view class="score-channel"><text>剩余</text><input class="input score-input" type="number" value="{{row.value}}" data-index="{{roundIndex}}" data-id="{{row.id}}" data-channel="remaining" bindinput="updateScore" placeholder="点数" /></view>
+            <view class="score-channel"><text>本轮输赢</text><input class="input score-input" type="number" value="{{row.deltaValue}}" data-index="{{roundIndex}}" data-id="{{row.id}}" data-channel="delta" bindinput="updateScore" placeholder="负数输入 -" /></view>
+          </view><text wx:else class="help-text">未参与</text>
         </view>
         <view class="validation {{round.valid ? 'valid' : 'invalid'}}">{{round.message}}</view>
         <view class="record-actions"><text class="help-text">输入自动保存</text><text class="danger-link" data-index="{{roundIndex}}" bindtap="removeRound">删除本轮</text></view>
@@ -104,7 +107,7 @@
           </block>
         </view>
         <button class="outline-button people-add" bindtap="addPlayer">{{session.rulesVersion === 2 ? '＋ 添加到场玩家' : '＋ 添加玩家'}}</button>
-        <view class="help-text people-help">离场不会删除已记录的点数。选择本轮上场时，新对局需选择 3 人或 4 人。</view>
+        <view class="help-text people-help">本场最多 6 位在场玩家；每小轮选择 3–6 人上桌。离场不会删除已记录的点数。</view>
       </scroll-view>
     </view>
   </view>

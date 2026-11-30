@@ -345,7 +345,7 @@ function summarize(session, includeFees) {
   if (!rounds.length) return fail('请至少填写一轮点数');
   for (var r = 0; r < rounds.length; r++) {
     var round = rounds[r];
-    if (session.rulesVersion === 2 && (!round || !Array.isArray(round.participants) || (round.participants.length !== 3 && round.participants.length !== 4))) return fail('第 ' + (r + 1) + ' 轮：请选择 3 人或 4 人上场');
+    if (session.rulesVersion === 2 && (!round || !Array.isArray(round.participants) || round.participants.length < 3 || round.participants.length > 6)) return fail('第 ' + (r + 1) + ' 轮：请选择 3 至 6 人上场');
     var check = validateRound(round);
     if (!check.valid) return fail('第 ' + (r + 1) + ' 轮：' + check.message);
     var initial = integer(round.initial, true);
