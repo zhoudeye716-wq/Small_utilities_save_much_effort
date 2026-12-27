@@ -1,9 +1,30 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 let definition;
-global.wx = {env:{USER_DATA_PATH:'/data'},getFileSystemManager:()=>({})};
+global.wx = {env:{USER_DATA_PATH:'/data'},getFileSystemManager:()=>({
+  accessSync() {}, readFileSync() { throw Error('ENOENT'); }
+})};
 global.Page = p => { definition = p; };
 require('../pages/perler-editor/index');
+
+test('旧拼豆项目读取失败不会误打开相册，创建新项目仍正常选图', t => {
+  const original = global.wx;
+  t.after(() => { global.wx = original; });
+  let picks = 0;
+  global.wx = {showModal() {}, chooseMedia() { picks++; }};
+  function open(options) {
+    const p = {...definition, data: structuredClone(definition.data),
+      setData(values) { Object.assign(this.data, values); }};
+    p.onLoad(options);
+    p.onReady();
+    return p;
+  }
+  const missing = open({id:'missing'});
+  assert.equal(picks, 0);
+  assert.ok(missing.data.loadError);
+  open({});
+  assert.equal(picks, 1);
+});
 
 function page() {
   const p=Object.assign({},definition);

@@ -61,11 +61,29 @@ function validateRound(round) {
   if (!Number.isSafeInteger(expected)) return fail('本轮点数超出可计算范围');
   var total = 0;
   var scores = round.scores || {};
+  var missing = null;
   for (var i = 0; i < round.participants.length; i++) {
-    var score = integer(scores[round.participants[i]], false);
+    var playerId = round.participants[i];
+    var raw = scores[playerId];
+    if (raw == null || raw === '') {
+      var draft = round.deltas && round.deltas[playerId];
+      if (missing !== null || (draft != null && draft !== '')) return fail('请为每位参与玩家填写整数点数');
+      missing = playerId;
+      continue;
+    }
+    var score = integer(raw, false);
     if (score === null) return fail('请为每位参与玩家填写整数点数');
     total = add(total, score);
     if (total === null) return fail('本轮点数超出可计算范围');
+  }
+  if (missing !== null) {
+    var pending = fail('请为每位参与玩家填写整数点数');
+    var remaining = add(expected, -total);
+    var delta = remaining === null ? null : add(remaining, -initial);
+    if (round.participants.length > 1 && delta !== null) {
+      pending.hint = { id: missing, remaining: remaining, delta: delta };
+    }
+    return pending;
   }
   var difference = add(total, -expected);
   if (difference === null) return fail('本轮点数超出可计算范围');

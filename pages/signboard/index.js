@@ -38,7 +38,7 @@ Page({
         wx.showModal({ title: '无法打开桌牌', content: result.ok ? '桌牌可能已被删除。' : '暂时无法读取本机记录。', showCancel: false, success: function () { wx.navigateBack(); } });
         return;
       }
-      config = Object.assign({}, DEFAULTS, record.config || {});
+      config = Object.assign({}, DEFAULTS, { text: record.text }, record.config || {});
       name = record.name || '';
     }
     config.color = cleanHex(config.color) || DEFAULTS.color;

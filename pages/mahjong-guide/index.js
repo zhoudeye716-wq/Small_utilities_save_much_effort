@@ -77,7 +77,10 @@ Page({
     var players = this.data.players.map(function (player) { return Object.assign({}, player); });
     var selected = players.filter(function (player) { return player.id === id; })[0];
     if (selected) { selected.name = name; selected.temporary = false; }
-    else players.push({ id: id, name: name, groupId: '', present: true, playing: false, temporary: false });
+    else {
+      var hasRoom = players.filter(function (player) { return player.present; }).length < 6;
+      players.push({ id: id, name: name, groupId: '', present: hasRoom, playing: false, temporary: false });
+    }
     this.setData({ players: players, dialog: null });
   },
   next: function () {

@@ -62,10 +62,18 @@ Page({
         var colors=colorOptions(system,this.project.paletteSize||291,this.project.customColors), sizeValue=this.project.maxSide||Math.max(this.project.width,this.project.height), sizeIndex=this.data.sizeValues.indexOf(sizeValue);
         this.setData({name:this.project.name,loaded:true,width:this.project.width,height:this.project.height,columns:sizeValue,sizeIndex:sizeIndex,systemIndex:si,colorNames:colors.names,colorValues:colors.values,colorIndex:colors.index,modeIndex:this.project.mode === 'average'?1:0,mergeThreshold:this.project.mergeThreshold||0,removeBackground:!!this.project.removeBackground,palette:availablePalette({system:system,paletteSize:this.project.paletteSize,customColors:this.project.customColors,excludeColors:this.project.excludeColors})});
         this.refreshCounts();
-      } catch(e) { error('项目读取失败，请返回列表后重试。'); }
+      } catch(e) {
+        this.project = null;
+        this.setData({loaded:false,loadError:'项目读取失败，请返回列表后重试。'});
+      }
     }
   },
-  onReady:function() { var page=this; if(this.project) this.initStage(function(){page.fit();page.draw();if(!page.project.cells.length||page.project.pendingSettings)page.regenerate();}); else this.chooseImage(); },
+  onReady:function() {
+    if(this.data.loadError) return;
+    var page=this;
+    if(this.project) this.initStage(function(){page.fit();page.draw();if(!page.project.cells.length||page.project.pendingSettings)page.regenerate();});
+    else this.chooseImage();
+  },
   onShow:function(){if(this.boardModeActive)wx.setKeepScreenOn({keepScreenOn:true});},
   onHide:function(){if(this.boardModeActive)wx.setKeepScreenOn({keepScreenOn:false});},
   onUnload:function() { this.generation++; this.drawDisposed=true; if(this.updateTimer) clearTimeout(this.updateTimer); if(this.boardModeActive) wx.setKeepScreenOn({keepScreenOn:false}); },

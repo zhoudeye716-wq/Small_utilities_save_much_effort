@@ -1,4 +1,5 @@
-<view class="page">
+<view wx:if="{{loadError}}" class="page">{{loadError}}</view>
+<view wx:else class="page">
   <view class="heading">导出座位图</view><view class="hint">{{cropping?'在预览上拖出需要导出的范围。':'橙色边框内是导出的图片；图片过大时会自动分块保存。'}}</view>
   <view class="preview"><canvas type="2d" id="preview" class="preview-canvas" bindtouchstart="cropStart" bindtouchmove="cropMove" bindtouchend="cropEnd" bindtouchcancel="cropCancel"/></view>
   <view class="actions"><button size="mini" bindtap="startCrop">框选范围</button><button size="mini" bindtap="resetCrop">恢复全图</button></view>

@@ -144,7 +144,13 @@ Page({
     if(Math.hypot((t.clientX||0)-(start.clientX||0),(t.clientY||0)-(start.clientY||0))>8)return;
     var id=this.bubbles.hit(start.x,start.y);if(id)this.pauseById(id);
   },
-  pauseById:function(id){var item=this.items.find(function(t){return t.id===id;});if(!item||item.paused||item.due)return;item.left=remaining(item,Date.now());item.paused=true;this.tick();this.persist();this.prepareCanvas();},
+  pauseById:function(id){
+    var item=this.items.find(function(t){return t.id===id;}),now=Date.now();
+    if(!item||item.paused||item.due)return;
+    // 到期和下一次定时刷新之间的点击也要先处理超时。
+    if(item.end<=now)return this.tick();
+    item.left=remaining(item,now);item.paused=true;this.tick();this.persist();this.prepareCanvas();
+  },
   resumeById:function(id){var item=this.items.find(function(t){return t.id===id;});if(!item||!item.paused||item.due)return;item.paused=false;item.end=Date.now()+item.left*1000;this.tick();this.persist();this.prepareCanvas();},
   resumeTimer:function(event){this.resumeById(event.currentTarget.dataset.id);},
   toggleTimer:function(event){var id=event.currentTarget.dataset.id,t=this.items.find(function(x){return x.id===id;});if(t){if(t.paused)this.resumeById(id);else this.pauseById(id);}},
@@ -173,13 +179,33 @@ Page({
   },
   resetBoard:function(){var b=this.boardState;b.left=b.duration;b.end=Date.now()+b.duration*1000;b.running=true;b.fired=false;this.lastBeepSecond=null;this.pending=this.pending.filter(function(a){return a.kind!=='board';});this.tick();this.persist();},
   resetBoardPaused:function(){var b=this.boardState;b.left=b.duration;b.end=0;b.running=false;b.fired=false;this.pending=this.pending.filter(function(a){return a.kind!=='board';});this.tick();this.persist();},
-  toggleBoard:function(){var b=this.boardState;if(b.running){b.left=Math.max(0,(b.end-Date.now())/1000);b.running=false;}else{if(b.left<=0)b.left=b.duration;b.end=Date.now()+b.left*1000;b.running=true;b.fired=false;}this.tick();this.persist();},
-  playChess:function(event){var c=this.chessState,side=Number(event.currentTarget.dataset.side);if(c.fired)return;
-    if(c.running<0){c.running=1-side;c.last=c.running;c.end=Date.now()+c.left[c.running]*1000;}
-    else if(c.running===side){c.left[side]=Math.max(0,(c.end-Date.now())/1000);c.running=1-side;c.last=c.running;c.end=Date.now()+c.left[c.running]*1000;}
+  toggleBoard:function(){
+    var b=this.boardState,now=Date.now();
+    if(b.running&&b.end<=now)return this.tick();
+    if(b.running){b.left=(b.end-now)/1000;b.running=false;}
+    else{if(b.left<=0)b.left=b.duration;b.end=now+b.left*1000;b.running=true;b.fired=false;}
     this.tick();this.persist();
   },
-  toggleChess:function(){var c=this.chessState;if(c.fired)return;if(c.running>=0){c.left[c.running]=Math.max(0,(c.end-Date.now())/1000);c.last=c.running;c.running=-1;}else if(c.last>=0){c.running=c.last;c.end=Date.now()+c.left[c.running]*1000;}else return wx.showToast({title:'点击走完的一方开始',icon:'none'});this.tick();this.persist();},
+  playChess:function(event){
+    var c=this.chessState,side=Number(event.currentTarget.dataset.side),now=Date.now();
+    if(c.fired)return;
+    if(c.running>=0&&c.end<=now)return this.tick();
+    if(c.running<0||c.running===side){
+      if(c.running===side)c.left[side]=(c.end-now)/1000;
+      c.running=1-side;c.last=c.running;c.end=now+c.left[c.running]*1000;
+    }
+    this.tick();this.persist();
+  },
+  toggleChess:function(){
+    var c=this.chessState,now=Date.now();
+    if(c.fired)return;
+    if(c.running>=0){
+      if(c.end<=now)return this.tick();
+      c.left[c.running]=(c.end-now)/1000;c.last=c.running;c.running=-1;
+    }else if(c.last>=0){c.running=c.last;c.end=now+c.left[c.running]*1000;}
+    else return wx.showToast({title:'点击走完的一方开始',icon:'none'});
+    this.tick();this.persist();
+  },
   resetChess:function(){var d=this.chessState.duration;this.chessState={duration:d,left:[d,d],end:0,running:-1,last:-1,fired:false};this.pending=this.pending.filter(function(a){return a.kind!=='chess';});this.tick();this.persist();},
   dismissAlert:function(){var alert=this.pending.shift();if(!alert)return;if(alert.kind==='multi')this.items=this.items.filter(function(t){return t.id!==alert.id;});this.lastAlertSound=0;this.lastVibration=0;this.tick();this.persist();if(this.data.mode==='multi')this.prepareCanvas();}
 });

@@ -306,3 +306,40 @@ test('离场不能让边池没有合格赢家而使牌局无法结算',function(
   var result=engine.leaveSeat(state,1);
   assert.ok(result.error);assert.equal(result.state.seats[1].folded,false);assert.equal(state.pot,60);
 });
+
+function sidePotOnFlop() {
+  let table = engine.createTable({players:4,totalChips:10,smallBlind:1,bigBlind:2});
+  for (const i of [3,0]) table = engine.addChips(table,i,10).state;
+  table = engine.applyAction(table,{type:'add',amount:15}).state;
+  for (let i=0;i<4;i++) table = engine.applyAction(table,{type:'next'}).state;
+  assert.equal(table.stage,'flop');
+  assert.equal(table.currentSeat,3);
+  return table;
+}
+
+test('只剩一人有筹码且无需跟注时进入摊牌，主池平分、边池独得', () => {
+  const table = engine.applyAction(sidePotOnFlop(),{type:'fold'}).state;
+  assert.equal(table.stage,'showdown');
+  const result = engine.settlePots(table,[[1,2]]);
+  assert.equal(result.error,undefined);
+  assert.deepEqual(result.state.seats.map(s => s.stack+s.totalBet),[15,20,20,5]);
+});
+
+test('恢复旧牌局后，拒绝让多人边池失去最后合格赢家的弃牌，仍可过牌结算', () => {
+  const table = sidePotOnFlop();
+  table.seats[3].folded = true;
+  table.currentSeat = 0;
+  const result = engine.applyAction(table,{type:'fold'});
+  assert.ok(result.error);
+  assert.deepEqual(result.state,table);
+  assert.equal(engine.applyAction(table,{type:'next'}).state.stage,'showdown');
+});
+
+test('只剩一人有筹码但尚欠跟注时仍须行动', () => {
+  const table = engine.createTable({players:2,totalChips:10,smallBlind:1,bigBlind:2});
+  const raised = engine.applyAction(table,{type:'add',amount:9}).state;
+  const next = engine.applyAction(raised,{type:'next'}).state;
+  assert.equal(next.stage,'preflop');
+  assert.equal(next.currentSeat,1);
+  assert.equal(engine.applyAction(next,{type:'next'}).state.stage,'showdown');
+});

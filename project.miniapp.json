@@ -52,7 +52,7 @@
     }
   },
   "mini-ios": {
-    "sdkVersion": "1.6.28",
+    "sdkVersion": "1.6.29",
     "toolkitVersion": "0.0.9",
     "useExtendedSdk": {
       "WeAppOpenFuns": true,

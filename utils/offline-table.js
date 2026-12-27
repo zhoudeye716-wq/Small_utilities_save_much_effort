@@ -30,7 +30,15 @@ function nextEligible(state, from) {
   return -1;
 }
 function allActedAndMatched(state) {
-  return activeSeats(state).every(function (seat) { return seat.stack === 0 || (seat.acted && seat.streetBet >= state.currentBet); });
+  var able = activeSeats(state).filter(function (seat) { return seat.stack > 0; });
+  return able.every(function (seat) {
+    return seat.streetBet >= state.currentBet && (seat.acted || able.length === 1);
+  });
+}
+function hasUnclaimedPot(state) {
+  return getPots(state).some(function (pot) {
+    return pot.contributors.length > 1 && !pot.eligible.length;
+  });
 }
 function canChangeDealer(state) {
   if (state.stage !== 'preflop' || state.actionStarted) return false;
@@ -141,6 +149,7 @@ function applyAction(state, action) {
     next.actionStarted = true;
     seat.folded = true;
     seat.acted = true;
+    if (hasUnclaimedPot(next)) return { state: state, error: '弃牌后边池将没有合格赢家，请先完成本小局结算。' };
     if (activeSeats(next).length === 1) {
       var winner = activeSeats(next)[0];
       next.stage = 'showdown';
@@ -207,7 +216,7 @@ function leaveSeat(state, seatIndex) {
   if (state.seats[index].folded) return {state:state};
   function checked(result) {
     if (result.error) return {state:state,error:result.error};
-    if (getPots(result.state).some(function(p){return p.contributors.length>1&&!p.eligible.length;}))
+    if (hasUnclaimedPot(result.state))
       return {state:state,error:'该玩家离场后边池将没有合格赢家，请先完成本小局结算。'};
     return result;
   }

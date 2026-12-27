@@ -1,4 +1,5 @@
-<view class="page">
+<view wx:if="{{loadError}}" class="page">{{loadError}}</view>
+<view wx:else class="page">
   <view class="header"><view bindtap="openRename"><view class="eyebrow">聚会座位图 · 点击名称修改</view><view class="title">{{title}}</view></view><text class="status">{{saveStatus}}</text></view>
   <view id="stage" class="stage"><canvas id="canvas" type="2d" class="canvas" bindtouchstart="touchStart" bindtouchmove="touchMove" bindtouchend="touchEnd" bindtouchcancel="touchCancel"/><view wx:if="{{dragName}}" class="drag-label" style="left:{{dragX}}px;top:{{dragY}}px">{{dragName}}</view></view>
   <view class="toolbar"><button bindtap="addTable">＋ 桌子</button><button bindtap="addFreeSeat">＋ 座位</button><button bindtap="openTables">桌子列表</button><button bindtap="openPeople">人员名单</button></view><view class="toolbar"><button bindtap="openObjects">场地元素</button><button bindtap="toggleDraw">{{mode==='draw'?'完成画线':'画线'}}</button><button bindtap="undo">撤回</button><button bindtap="openVenue">场地尺寸</button><button bindtap="openExport">导出图片</button></view>

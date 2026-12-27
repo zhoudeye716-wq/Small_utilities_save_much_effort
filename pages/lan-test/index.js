@@ -73,6 +73,7 @@ var definition = {
     this.visible = false;
     if (!this.hiddenAt) this.hiddenAt = Date.now();
     this.addLog('info', '页面隐藏', '页面切换或小程序进入后台；保留房间并等待恢复，后台能否通信需真机验证');
+    this.cancelRemoteRequest('页面隐藏');
     if (this.runner && (this.runner.active || Object.keys(this.runner.incoming).length)) {
       this.addLog('error', '测量中断', '页面隐藏，后台计时可能不准确；已停止本轮测量');
       this.runner.stop('页面隐藏，测量中断');
@@ -155,11 +156,14 @@ var definition = {
       this.messageId = '';
       this.setData({ messageStatus: '消息等待中断：' + reason });
     }
+    this.cancelRemoteRequest(reason);
+    this.room.leaveRoom();
+    this.addLog('info', '连接关闭', reason);
+  },
+  cancelRemoteRequest: function (reason) {
     if (this.requestTimer) clearTimeout(this.requestTimer);
     if (this.remoteRequest) this.setData({ requestStatus: '请求中断：' + reason });
     this.remoteRequest = null;
-    this.room.leaveRoom();
-    this.addLog('info', '连接关闭', reason);
   },
   selectPeer: function (e) { this.setData({ selected: e.currentTarget.dataset.id }); },
   setDirection: function (e) { this.setData({ direction: e.currentTarget.dataset.direction }); },
@@ -197,6 +201,10 @@ var definition = {
     } else this.runner.start(peer, kind);
   },
   receive: function (packet, peer) {
+    if (!this.visible && packet.type === 'test_start') {
+      this.room.sendTo(peer.id, { type: 'test_busy', run: packet.run });
+      return;
+    }
     if (packet.type === 'message') {
       this.addLog('info', '收到消息', peer.name + '：' + String(packet.text || '').slice(0, 80) + ' · ' + packet.run);
       this.setData({ messageStatus: '收到 ' + peer.name + '：' + String(packet.text || '').slice(0, 80) });
@@ -204,7 +212,7 @@ var definition = {
     } else if (packet.type === 'message_ack') {
       if (packet.run === this.messageId) { this.messageId = ''; clearTimeout(this.messageTimer); this.setData({ messageStatus: '对方已收到并回复' }); this.addLog('info', '消息回复', packet.run); }
     } else if (packet.type === 'test_command') {
-      if (!this.runner.start(peer.id, packet.kind, packet.run)) {
+      if (!this.visible || !this.runner.start(peer.id, packet.kind, packet.run)) {
         this.addLog('error', '无法响应测试请求', '设备忙碌或测试类型无效');
         this.room.sendTo(peer.id, { type: 'test_command_ack', run: packet.run, accepted: false });
       }

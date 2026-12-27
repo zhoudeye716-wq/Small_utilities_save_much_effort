@@ -1,4 +1,5 @@
-<view class="page">
+<view wx:if="{{loadError}}" class="page">{{loadError}}</view>
+<view wx:else class="page">
   <view wx:if="{{!boardMode}}" class="top"><view><view class="label">BEAD STUDIO · 本机工作台</view><view class="title">{{name}}</view></view><button class="ghost" bindtap="renameProject">重命名</button></view>
   <view wx:if="{{!boardMode}}" class="privacy">拼豆功能无服务器，图片和图纸保存在本机，可在 Git 仓库核实。</view>
   <view wx:if="{{!loaded && !cropVisible}}" class="placeholder"><view>挑一张喜欢的图片</view><button class="primary" bindtap="chooseImage">从相册选择</button></view>

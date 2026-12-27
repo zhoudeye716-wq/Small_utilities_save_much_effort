@@ -13,12 +13,13 @@ Page({
   getStore: function() { return store.create(wx); },
   onLoad: function(options) {
     try { this.controller = editor.create(this.getStore().load(options.id)); this.setData({ title: this.controller.project().name }); }
-    catch (error) { message('无法读取座位图，请返回后重试。'); }
+    catch (error) { this.setData({loadError: '无法读取座位图，请返回后重试。'}); return; }
     this.view = { x: 30, y: 40, scale: 1 };
   },
   onShow:function(){if(this.expectExportReturn&&this.controller)this.syncExportSettings();},
   syncExportSettings:function(){try{var updated=this.getStore().load(this.controller.project().id);this.controller.project().assets=updated.assets||{};this.controller.project().exportSettings=updated.exportSettings||{};this.expectExportReturn=false;return true;}catch(error){this.setData({saveStatus:'无法读取最新导出设置，保存暂停'});message('无法读取导出设置，暂时不会覆盖原项目，请检查设备存储。');return false;}},
   onReady: function() {
+    if (this.data.loadError) return;
     var page = this;
     wx.createSelectorQuery().in(this).select('#stage').boundingClientRect().select('#canvas').fields({ node: true, size: true }).exec(function(result) {
       if (!result[0] || !result[1] || !result[1].node) return message('画布加载失败，请重新打开。');

@@ -38,9 +38,10 @@ Page(Object.assign({},stylePage,{
       }
       else this.setLongEdge(this.data.presetValues[preset]);
     }
-    catch (error) { message('无法读取座位图。'); }
+    catch (error) { this.setData({loadError: '无法读取座位图，请返回后重试。'}); }
   },
   onReady: function() {
+    if (this.data.loadError) return;
     var page = this;
     wx.createSelectorQuery().in(this).select('#preview').fields({node:true,size:true}).select('#export').fields({node:true,size:true}).select('#preview').boundingClientRect().exec(function(result) {
       if (!result[0] || !result[1] || !result[2]) return message('导出画布无法加载。');

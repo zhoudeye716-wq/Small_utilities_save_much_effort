@@ -28,11 +28,30 @@ function moneyCents(value) {
 function activePlayerCount(session) {
   return session.players.filter(function (player) { return player.active !== false; }).length;
 }
-function signedDraft(value) { return /^[+-]?\d*$/.test(value); }
 function parseSignedInteger(value) {
   if (!/^[+-]?\d+$/.test(value)) return null;
   var number = Number(value);
   return Number.isSafeInteger(number) ? number : null;
+}
+function initialPoints(round) {
+  return /^\d+$/.test(String(round.initial)) ? parseSignedInteger(round.initial) : null;
+}
+function scoreValue(round, id, channel) {
+  var value = round.scores[id] == null ? '' : String(round.scores[id]);
+  if (channel !== 'delta') return value;
+  if (round.deltas && round.deltas[id] != null) return String(round.deltas[id]);
+  var initial = initialPoints(round), score = parseSignedInteger(value);
+  if (initial === null || score === null || !Number.isSafeInteger(score - initial)) return '';
+  return String(score - initial);
+}
+function scoreField(round, id, channel, hint) {
+  var value = scoreValue(round, id, channel);
+  var isDelta = channel === 'delta';
+  var placeholder = isDelta ? '输赢' : '点数';
+  if (hint) placeholder = '参考 ' + (isDelta && hint.delta > 0 ? '+' : '') + hint[channel];
+  return { channel: channel, label: isDelta ? '本轮输赢' : '剩余点数',
+    value: value, negative: value.charAt(0) === '-',
+    placeholder: value ? '' : placeholder };
 }
 function signed(cents) { return (cents > 0 ? '+' : cents < 0 ? '−' : '') + '¥' + amount(Math.abs(cents)); }
 function defaultGroupName(index) {
@@ -76,6 +95,7 @@ function feeBasis(session) {
 
 Page({
   data: {
+    scorePad: null, scoreKeys: ['1','2','3','4','5','6','7','8','9','−','0','退格'],
     session: null, tab: 'rounds', roundViews: [], feeViews: [], playerViews: [], groupViews: [],
     groupOptions: ['单独结算'], payerOptions: [], summary: null, includeFees: true, saveFailed: false, expandedRoundId: '', expandedFeeId: '',
     dialog: null, peopleOpen: false, recordViews: [], expandedRecordId: '', currentRoundLabel: ''
@@ -137,13 +157,9 @@ Page({
       return { id: round.id, number: index + 1, initial: round.initial, valid: check.valid, message: check.valid ? '✓ 点数已核对平衡' : check.message,
         rows: session.players.filter(function (player) { return player.active !== false || round.participants.indexOf(player.id) >= 0; }).map(function (player) {
           var selected = round.participants.indexOf(player.id) >= 0;
-          var value = Object.prototype.hasOwnProperty.call(round.scores, player.id) ? String(round.scores[player.id]) : '';
-          var initial = Number(round.initial);
-          var score = Number(value);
-          var delta = value !== '' && /^-?\d+$/.test(String(value)) && Number.isSafeInteger(score) && Number.isSafeInteger(initial) ? score - initial : null;
-          var deltaValue = round.deltas && Object.prototype.hasOwnProperty.call(round.deltas, player.id) ? String(round.deltas[player.id]) :
-            (delta === null ? '' : String(delta));
-          return { id: player.id, name: player.name, selected: selected, value: value, deltaValue: deltaValue };
+          var hint = check.hint && check.hint.id === player.id ? check.hint : null;
+          return { id: player.id, name: player.name, selected: selected, hint: !!hint,
+            fields: selected ? [scoreField(round, player.id, 'remaining', hint), scoreField(round, player.id, 'delta', hint)] : [] };
         }) };
     });
     var feeViews = session.fees.map(function (fee, index) {
@@ -320,8 +336,29 @@ Page({
   },
   updateRound: function (event) {
     var s = copy(this.data.session), index = Number(event.currentTarget.dataset.index), key = event.currentTarget.dataset.key;
-    if (s.rounds[index] && key === 'initial') { s.rounds[index].initial = event.detail.value; delete s.rounds[index].deltas; this.refresh(s); }
+    var round = s.rounds[index];
+    if (!round || key !== 'initial') return;
+    // 已有剩余点数优先。尚未换算的输赢草稿要保留到本次初始点数输入结束。
+    if (!this.initialEdit || this.initialEdit.id !== round.id) {
+      var drafts = {};
+      Object.keys(round.deltas || {}).forEach(function (id) {
+        if ((round.scores[id] == null || round.scores[id] === '') && round.deltas[id] !== '') {
+          drafts[id] = round.deltas[id];
+        }
+      });
+      this.initialEdit = { id: round.id, drafts: drafts };
+    }
+    round.initial = event.detail.value;
+    var initial = initialPoints(round);
+    round.deltas = this.initialEdit.drafts;
+    Object.keys(round.deltas).forEach(function (id) {
+      var delta = parseSignedInteger(round.deltas[id]);
+      var score = initial === null || delta === null ? null : initial + delta;
+      round.scores[id] = Number.isSafeInteger(score) ? String(score) : '';
+    });
+    this.refresh(s);
   },
+  finishInitialEdit: function () { this.initialEdit = null; },
   toggleRoundPlayer: function (event) {
     var s = copy(this.data.session), index = Number(event.currentTarget.dataset.index), id = event.currentTarget.dataset.id;
     var round = s.rounds[index]; if (!round) return;
@@ -336,32 +373,50 @@ Page({
     } else round.participants.splice(position, 1);
     this.refresh(s);
   },
-  updateScore: function (event) {
-    var s = copy(this.data.session), index = Number(event.currentTarget.dataset.index), id = event.currentTarget.dataset.id;
-    if (s.rounds[index]) {
-      var round = s.rounds[index];
-      var channel = event.currentTarget.dataset.channel || 'remaining';
-      var input = String(event.detail.value == null ? '' : event.detail.value);
-      if (!signedDraft(input)) {
-        wx.showToast({ title: '请输入整数点数', icon: 'none' });
-        this.refresh(s, false);
-        return;
-      }
-      if (!round.deltas || typeof round.deltas !== 'object') round.deltas = {};
-      var initial = /^\d+$/.test(String(round.initial)) && Number.isSafeInteger(Number(round.initial)) ? Number(round.initial) : null;
-      if (channel === 'delta') {
-        var delta = parseSignedInteger(input);
-        round.deltas[id] = delta === null ? input : String(delta);
-        var remaining = delta === null || initial === null ? null : initial + delta;
-        round.scores[id] = Number.isSafeInteger(remaining) ? String(remaining) : '';
-      } else {
-        var remainingValue = parseSignedInteger(input);
-        round.scores[id] = remainingValue === null ? input : String(remainingValue);
-        var net = remainingValue === null || initial === null ? null : remainingValue - initial;
-        round.deltas[id] = Number.isSafeInteger(net) ? String(net) : '';
-      }
-      this.refresh(s);
-    }
+  openScorePad: function (event) {
+    var data = event.currentTarget.dataset, round = this.data.roundViews[data.index];
+    var row = round && round.rows.find(function (item) { return item.id === data.id; });
+    if (!row || !row.selected) return;
+    var field = row.fields.find(function (item) { return item.channel === data.channel; });
+    if (!field) return;
+    if (typeof wx.hideKeyboard === 'function') wx.hideKeyboard();
+    this.setData({ scorePad: { index: data.index, id: row.id, channel: field.channel,
+      name: row.name, label: field.label, placeholder: field.placeholder || '请输入', value: field.value } });
+  },
+  closeScorePad: function () { this.setData({ scorePad: null }); },
+  pressScoreKey: function (event) {
+    var pad = this.data.scorePad;
+    if (!pad) return;
+    var key = event.currentTarget.dataset.key, value = pad.value;
+    if (key === '−') value = value.charAt(0) === '-' ? value.slice(1) : '-' + value.replace(/^\+/, '');
+    else if (key === '退格') value = value.slice(0, -1);
+    else if (key === '清空') value = '';
+    else if (/^\d$/.test(key)) {
+      value += key;
+      if (parseSignedInteger(value) === null) return wx.showToast({ title: '点数过大', icon: 'none' });
+    } else return;
+    this.setScore(pad, value);
+  },
+  applyScoreHint: function (event) {
+    var data = event.currentTarget.dataset, round = this.data.session.rounds[data.index];
+    if (!round || (this.data.session.rulesVersion === 2 && (round.participants.length < 3 || round.participants.length > 6))) return;
+    var hint = engine.validateRound(round).hint;
+    if (hint && hint.id === data.id) this.setScore({index: data.index, id: data.id, channel: 'remaining'}, String(hint.remaining));
+  },
+  setScore: function (data, input) {
+    var s = copy(this.data.session), round = s.rounds[data.index], id = data.id;
+    if (!round || round.participants.indexOf(id) < 0) return;
+    this.finishInitialEdit();
+    if (!round.deltas || typeof round.deltas !== 'object') round.deltas = {};
+    var initial = initialPoints(round), number = parseSignedInteger(input);
+    var isDelta = data.channel === 'delta';
+    var converted = number === null || initial === null ? null : (isDelta ? initial + number : number - initial);
+    var value = number === null ? input : String(number);
+    var other = Number.isSafeInteger(converted) ? String(converted) : '';
+    round.scores[id] = isDelta ? other : value;
+    round.deltas[id] = isDelta ? value : other;
+    if (data === this.data.scorePad) this.setData({ scorePad: Object.assign({}, data, { value: value }) });
+    this.refresh(s);
   },
   addFee: function () {
     if (this.data.session.rulesVersion === 2) return this.openTimeFeeDialog();
